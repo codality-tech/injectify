@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+  Injectify rules for Salesforce Code Analyzer (PMD 7 engine).
+
+  Load it from code-analyzer.yml:
+    engines:
+      pmd:
+        custom_rulesets:
+          - ../injectify/skills/injectify-apex/pmd/injectify-rules.xml
+
+  Run only these rules: the ruleset name "Injectify" becomes a tag on both, so select it
+  (sf code-analyzer run, rule selector Injectify; see unify/code-analyzer.yml for the full command).
+
+  Both rules skip code in:
+    - a class annotated @IsTest, and everything nested in it;
+    - a class that implements inj.IScheme or inj.ISearchScheme, and everything nested in it.
+
+  The class must name the interface itself: a class that extends a scheme class is reported.
+
+  A query or save the framework cannot express stays inline, between two markers, with a comment
+  saying why:
+
+    // UserRecordAccess refuses Id, which the framework's queries select (Injectify 0.4.0).
+    // code-analyzer-suppress(pmd:InjectifyInlineQuery)
+    List<UserRecordAccess> found = [
+      SELECT RecordId, HasEditAccess FROM UserRecordAccess WHERE UserId = :userId AND RecordId IN :ids
+    ];
+    // code-analyzer-unsuppress(pmd:InjectifyInlineQuery)
+
+  The markers switch this one rule off between them and nowhere else. Without the unsuppress line the
+  rule stays off to the end of the file; both markers on one line switch nothing off. (Tested with
+  Code Analyzer 5.16.0, PMD 7.26.0.)
+
+  Do not use // NOPMD for this. PMD applies it itself, so on that line it switches off every PMD rule,
+  the security rules (ApexCRUDViolation and the rest) included, and the run flag no-suppressions does
+  not turn it back on.
+-->
+<ruleset name="Injectify"
+         xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+
+    <description>
+Code outside tests and scheme classes reads and writes records through the Injectify framework (App.s).
+    </description>
+
+    <rule name="InjectifyInlineQuery"
+          language="apex"
+          message="Inline query: build it as an inj.IQuery (App.s.qf().make(...) or App.s.model(...).query()) so that it runs through the scheme. If the framework cannot express it, keep it inline between // code-analyzer-suppress(pmd:InjectifyInlineQuery) and // code-analyzer-unsuppress(pmd:InjectifyInlineQuery), with a comment saying why."
+          class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+        <description>
+A query written inline never reaches the application's scheme: its sharing and user-mode settings do not
+apply to it, MockScheme cannot answer it in a test, and its conditions cannot be reused to test records
+in memory. Build the query as an inj.IQuery instead.
+
+Reported: [SELECT ...], [FIND ...], Database.query, queryWithBinds, countQuery, countQueryWithBinds,
+getQueryLocator, getQueryLocatorWithBinds, getCursor, getCursorWithBinds, getPaginationCursor,
+getPaginationCursorWithBinds, and Search.query (with or without the System. prefix, in any case).
+
+Not reported: a class annotated @IsTest, a class that implements inj.IScheme or inj.ISearchScheme, and
+anything nested in either. A query the framework cannot express stays inline, with a comment saying why,
+between a line "// code-analyzer-suppress(pmd:InjectifyInlineQuery)" and a line
+"// code-analyzer-unsuppress(pmd:InjectifyInlineQuery)". Do not use NOPMD: it switches off every PMD rule
+on its line, the security rules included.
+        </description>
+        <priority>2</priority>
+        <properties>
+            <property name="xpath">
+                <value>
+<![CDATA[
+(
+  //SoqlExpression
+| //SoslExpression
+| //MethodCallExpression[
+    replace(lower-case(@FullMethodName), '^system\.', '') = (
+      'database.query', 'database.querywithbinds',
+      'database.countquery', 'database.countquerywithbinds',
+      'database.getquerylocator', 'database.getquerylocatorwithbinds',
+      'database.getcursor', 'database.getcursorwithbinds',
+      'database.getpaginationcursor', 'database.getpaginationcursorwithbinds',
+      'search.query'
+    )
+  ]
+)
+[not(ancestor::UserClass[ModifierNode/Annotation[lower-case(@Name) = 'istest']])]
+[not(ancestor::UserClass[some $i in data(@InterfaceNames) satisfies lower-case($i) = ('inj.ischeme', 'inj.isearchscheme')])]
+]]>
+                </value>
+            </property>
+        </properties>
+        <example>
+<![CDATA[
+// Reported
+List<Account> rows = [SELECT Id, Name FROM Account WHERE Industry = 'Energy'];
+
+// Not reported
+inj.IQuery q = App.s.model(Account.SObjectType).query();
+q.fields().add(new Set<SObjectField>{ Account.Name });
+q.filters().add(App.s.eq(Account.Industry, 'Energy'));
+List<Account> rows = q.run();
+
+// Not reported: the framework cannot express it, and the comment says why
+// UserRecordAccess refuses Id, which the framework's queries select (Injectify 0.4.0).
+// code-analyzer-suppress(pmd:InjectifyInlineQuery)
+List<UserRecordAccess> access = [SELECT RecordId FROM UserRecordAccess WHERE ...];
+// code-analyzer-unsuppress(pmd:InjectifyInlineQuery)
+]]>
+        </example>
+    </rule>
+
+    <rule name="InjectifyInlineDml"
+          language="apex"
+          message="Inline save: track or purge the records on a unit of work (App.s.work()) and apply it. If the framework cannot express it, keep it inline between // code-analyzer-suppress(pmd:InjectifyInlineDml) and // code-analyzer-unsuppress(pmd:InjectifyInlineDml), with a comment saying why."
+          class="net.sourceforge.pmd.lang.rule.xpath.XPathRule">
+        <description>
+DML written inline skips the unit of work: its ordering, its partial-success reporting and its user mode.
+Track or purge the records on App.s.work() and apply it instead.
+
+Reported: the insert, update, upsert, delete, undelete and merge statements, and Database.insert, update,
+upsert, delete, undelete and merge (with or without the System. prefix, in any case).
+
+Not reported: a class annotated @IsTest, a class that implements inj.IScheme or inj.ISearchScheme, and
+anything nested in either. A save the framework cannot express stays inline, with a comment saying why,
+between a line "// code-analyzer-suppress(pmd:InjectifyInlineDml)" and a line
+"// code-analyzer-unsuppress(pmd:InjectifyInlineDml)". Do not use NOPMD: it switches off every PMD rule
+on its line, the security rules included.
+        </description>
+        <priority>2</priority>
+        <properties>
+            <property name="xpath">
+                <value>
+<![CDATA[
+(
+  //DmlInsertStatement
+| //DmlUpdateStatement
+| //DmlUpsertStatement
+| //DmlDeleteStatement
+| //DmlUndeleteStatement
+| //DmlMergeStatement
+| //MethodCallExpression[
+    replace(lower-case(@FullMethodName), '^system\.', '') = (
+      'database.insert', 'database.update', 'database.upsert',
+      'database.delete', 'database.undelete', 'database.merge'
+    )
+  ]
+)
+[not(ancestor::UserClass[ModifierNode/Annotation[lower-case(@Name) = 'istest']])]
+[not(ancestor::UserClass[some $i in data(@InterfaceNames) satisfies lower-case($i) = ('inj.ischeme', 'inj.isearchscheme')])]
+]]>
+                </value>
+            </property>
+        </properties>
+        <example>
+<![CDATA[
+// Reported
+insert new Account(Name = 'Acme');
+
+// Not reported
+App.s.work().track(new Account(Name = 'Acme')).apply();
+]]>
+        </example>
+    </rule>
+
+</ruleset>

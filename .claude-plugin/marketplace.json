@@ -1,0 +1,15 @@
+{
+  "name": "injectify",
+  "description": "Claude Code plugins for the Injectify Apex framework.",
+  "owner": {
+    "name": "Codality",
+    "url": "https://github.com/codality-tech"
+  },
+  "plugins": [
+    {
+      "name": "injectify",
+      "source": "./",
+      "description": "Write and review Apex that uses the Injectify framework (namespace inj): the injectify-apex skill, with Code Analyzer rules that report inline queries and saves."
+    }
+  ]
+}

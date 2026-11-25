@@ -49,7 +49,22 @@ py scripts/py/package_api.py
 
 # Static analysis (local, no org): Recommended plus AppExchange security-review rules
 sf code-analyzer run -w force-app -r Recommended -r AppExchange -f analyzer.json
+
+# Check the docs against the package (local): every inj. name and App.s member they mention exists in
+# package_api.apex, every relative link and anchor resolves, every package alias and 04t Id is known.
+# Run package_api.py first. A line that names a non-API type on purpose ends with <!-- not-api -->.
+py scripts/py/check_docs.py
+py scripts/py/check_docs.py ../unify/README.md ../unify/CLAUDE.md
+
+# Check the plugin (the repository is a Claude Code plugin and marketplace: .claude-plugin/)
+claude plugin validate .
 ```
+
+The skill in `skills/injectify-apex/` is what coding agents load in a subscriber org. Its
+`pmd/injectify-rules.xml` holds the Code Analyzer rules `InjectifyInlineQuery` and `InjectifyInlineDml`
+(no inline query or save outside tests and scheme classes); `../unify/code-analyzer.yml` runs them on
+Unify. They are not meant for this repository's own `force-app`, where the scheme classes run the
+queries. When a guide changes a rule a subscriber follows, change the skill with it.
 
 ### Scratch Org Management
 
@@ -366,7 +381,7 @@ For detailed information on using and extending the framework, see:
 - **[Work Guide](docs/documentation/work-guide.md)** - DML operations, relationship handling, automatic ordering, performance characteristics
 - **[Testing Guide](docs/documentation/testing-guide.md)** - Testing queries, domains, async operations, test data patterns, mocking
 - **[Query Guide](docs/documentation/query-guide.md)** - Fields, lookups and polymorphic lookups, conditions (built, parsed, evaluated in memory), date literals, semi-joins and anti-joins, subqueries, statement options, aggregates, SOSL
-- **[Utilities Guide](docs/documentation/utilities-guide.md)** - The twelve `global` utility classes in `util/` (test data, CSV, fields, records, persistent values, limits, UUIDs)
+- **[Utilities Guide](docs/documentation/utilities-guide.md)** - The `global` utility classes in `util/` (test data, CSV, fields, records, persistent values, limits, UUIDs)
 
 ## Package API Design Principles
 

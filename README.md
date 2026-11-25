@@ -144,7 +144,7 @@ Deployed as source, the classes have no namespace: write `IQuery` where the guid
 - [Work guide](docs/documentation/work-guide.md): DML ordering, relationships, merging
 - [Testing guide](docs/documentation/testing-guide.md): testing queries, domains, async and work; `MockScheme`
 - [Utilities guide](docs/documentation/utilities-guide.md): test data, CSV, field and record helpers, persistent values, limits
-- For coding agents: [llms.txt](llms.txt) indexes these guides, and [skills/injectify-apex](skills/injectify-apex/SKILL.md) is a skill with the rules for writing subscriber code
+- For coding agents: [llms.txt](llms.txt) indexes these guides, and [skills/injectify-apex](skills/injectify-apex/SKILL.md) is a skill with the rules for writing subscriber code. Its [Code Analyzer rules](skills/injectify-apex/pmd/injectify-rules.xml) report a query or save written inline instead of through the framework. In Claude Code, the repository is a plugin marketplace: `/plugin marketplace add codality-tech/injectify`, then `/plugin install injectify@injectify`
 - [API surface](docs/documentation/package_api.apex): every global type and member
 - [How it compares](docs/documentation/comparison.md): prior art, what is different here, and when to choose another library
 

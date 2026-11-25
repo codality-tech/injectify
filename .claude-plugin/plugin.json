@@ -1,0 +1,9 @@
+{
+  "name": "injectify",
+  "description": "Write and review Apex that uses the Injectify framework (namespace inj): the injectify-apex skill, with Code Analyzer rules that report inline queries and saves.",
+  "author": { "name": "Codality", "url": "https://github.com/codality-tech" },
+  "homepage": "https://github.com/codality-tech/injectify",
+  "repository": "https://github.com/codality-tech/injectify",
+  "license": "MIT",
+  "keywords": ["salesforce", "apex", "injectify"]
+}

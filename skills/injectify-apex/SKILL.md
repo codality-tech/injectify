@@ -1,6 +1,6 @@
 ---
 name: injectify-apex
-description: Write and review Apex that uses the Injectify framework (namespace `inj`) in a Salesforce subscriber org - queries and conditions, domain classes and triggers, the unit of work, async jobs, and tests. Use when code references `inj.`, `App.s`, `BaseQuery`, `BaseDomain`, `IWork` or `inj.Async`.
+description: Write, change and review Apex in a Salesforce org that uses the Injectify framework (namespace `inj`) - queries and conditions, domain classes and triggers, the unit of work, async jobs, services, and their tests. Use it whenever code mentions `inj.`, `App.s`, `BaseQuery`, `BaseDomain`, `IWork` or `inj.Async`, whenever the project's sfdx-project.json depends on Injectify, and before writing any SOQL, DML, trigger, batch or schedulable class in such an org, even when the request does not name the framework.
 ---
 
 # Writing Apex with Injectify
@@ -65,14 +65,39 @@ Inline SOQL and DML are right in three places only:
 1. **Tests**, to set records up and to check what the code saved. A test that asserts with the
    framework's own query is checking the framework with itself.
 2. **A scheme class** (`inj.IScheme`): that is where the framework's queries are executed.
-3. **A query the framework cannot express.** Write it inline with a comment that says why. From
-   version 0.4.0 these are not among them (see the query guide):
+3. **A query or save the framework cannot express.** Keep it inline, say why in a comment, and put it
+   between two markers, so that the check under "Before finishing" passes and a reader sees where
+   the exception starts and ends:
+
+   ```apex
+   // UserRecordAccess refuses Id, which the framework's queries select (Injectify 0.4.0).
+   // code-analyzer-suppress(pmd:InjectifyInlineQuery)
+   List<UserRecordAccess> found = [
+     SELECT RecordId, HasEditAccess FROM UserRecordAccess WHERE UserId = :userId AND RecordId IN :ids
+   ];
+   // code-analyzer-unsuppress(pmd:InjectifyInlineQuery)
+   ```
+
+   For a save the rule is `InjectifyInlineDml`. Do not use `// NOPMD`: it also switches off the
+   security rules on that line.
+
+   Few queries are like this. From version 0.4.0 these are not among them (see the query guide):
    - a semi-join: `App.s.iin(Account.Id, contactQuery)` writes `Id IN (SELECT AccountId FROM Contact ...)`;
    - a date literal: `App.s.ge(Account.CreatedDate, inj.DateLiteral.lastNDays(30))` writes
      `CreatedDate >= LAST_N_DAYS:30`;
    - `ALL ROWS`, `USING SCOPE`, `FOR VIEW` and `FOR REFERENCE`: `allRows(true)`,
      `usingScope(inj.Enums.FilterScope.MINE)`, `forView(true)`, `forReference(true)`;
    - a filter on what a polymorphic lookup points at: `App.s.eq('What.Type', 'Account')`.
+
+Some platform objects take only some queries, and their describe does not say so (the query guide,
+"Objects with query rules of their own"):
+
+- **`UserRecordAccess`** refuses `Id` in the SELECT. On 0.4.0 the framework's query always writes
+  `Id`, so this query is written inline, as above; the version after 0.4.0 leaves `Id` out for it.
+  Either way it needs a filter on `UserId` and on `RecordId`, at most 200 record Ids per query (split
+  a longer list), and it answers nothing for an inactive user.
+- **`ContentDocumentLink`** needs a filter on `ContentDocumentId` or `LinkedEntityId` (`=` or `IN`); a
+  filter on `Id` alone is refused.
 
 Fields and conditions reach through lookups without falling back to SOQL text:
 `q.fields().add(Contact.AccountId, new Set<SObjectField>{ Account.Name })` selects `Account.Name`,
@@ -88,10 +113,15 @@ it. Setup objects (`Group`, `User`) and share objects (`AccountShare`) are queri
    not compile across the namespace.
 3. **Inherited methods are called directly** inside a query or domain class: `records()`,
    `fields()`, `addCondition(...)`. (`base()`, needed before 0.3.0-2, still works.)
-4. **Only `global` types can be named.** `inj.Work`, `inj.QueryFactory`, `inj.Filtering` are not visible;
+4. **Only `global` types can be named.** `inj.Work`, `inj.QueryFactory`, `inj.Filtering` are not visible; <!-- not-api -->
    use `inj.IQuery`, `inj.IDomain`, `inj.IWork`.
 5. **Catch `Exception`** for framework errors. Only `inj.Application.FactoryException` and the
    utility classes' exceptions are global.
+6. **A variable never takes a class's name.** Apex names ignore case, so a local or parameter named
+   like a class hides it: after `Cases cases = ...`, `Cases.something()` no longer means the class,
+   and the compiler says "Static method cannot be referenced from a non static context" or
+   "Variable does not exist". Domain classes are plural nouns (`Accounts`, `Cases`), the very names a
+   list wants, so call the variable what it holds: `staleCases`, `rows`, `wonOpportunities`.
 
 ## Queries
 
@@ -206,7 +236,12 @@ started in a way the platform allows.
 
 ## Tests
 
-- Assert on `toSoql()` to test a query's shape without data.
+- Assert on `toSoql()` to test a query's shape without data. The text is exact:
+  `SELECT Id, Name FROM Account WHERE (Industry = 'Energy' AND AnnualRevenue > 1000000)`, with the
+  conditions in parentheses.
+- To mock a query, the code under test has to query through an application it is given
+  (`public AccountReview(inj.IApplication app)`, with `App.s` passed in by default). Code that reaches
+  for `App.s` inside cannot be pointed at a `MockScheme`.
 - `inj.MockScheme` returns rows you register instead of reading the database:
   `inj.Application.make(new inj.MockScheme().returning(Account.SObjectType, rows))`.
 - `inj.Async.synchronousInTests = true` runs a whole chain inside the test.
@@ -216,8 +251,32 @@ started in a way the platform allows.
 
 ## Before finishing
 
-- Is there a `[SELECT`, a `Database.query` or a bare `insert`/`update`/`delete` outside a test or a
-  scheme class? Replace it, or leave a comment saying what the framework could not express.
+Run the check for inline queries and saves. It is local (no org) and needs only the Salesforce
+CLI's code analyzer (`sf plugins install code-analyzer` if `sf code-analyzer` is missing). Give it a
+config file that loads the rules shipped beside this skill, outside the project, so nothing is
+added to it:
+
+```yaml
+# a temporary file, say injectify-analyzer.yml
+engines:
+  pmd:
+    custom_rulesets:
+      - ${CLAUDE_SKILL_DIR}/pmd/injectify-rules.xml
+```
+
+```bash
+sf code-analyzer run --config-file <that file> --rule-selector Injectify --workspace force-app --view detail
+```
+
+Write the ruleset's path out in full in the config file. The command can exit 1 even when it finds
+nothing, so read its summary. Each finding is an inline query or save outside a test or a scheme
+class: replace it with the framework, or, where the framework cannot express it, mark it as in
+"Everything goes through the framework". If the project's own `code-analyzer.yml` already loads
+the rules, run without `--config-file`.
+
+Then:
+
+- Is any variable or parameter named like a class (`cases`, `accounts`, `shares`)?
 - Does every registry key use `.class`?
 - Is every query and domain class `global`, with `public` or `global` overrides?
 - Is anything in the package named without `inj.`, or named that is not in `package_api.apex`?

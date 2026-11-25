@@ -1,6 +1,6 @@
 # Utilities guide
 
-The package carries twelve utility classes. They are `global`, so subscriber code can call them with the namespace prefix. They do not depend on an application: none of them needs `App.s`.
+The package carries the utility classes below. They are `global`, so subscriber code can call them with the namespace prefix. They do not depend on an application: none of them needs `App.s`.
 
 The examples are subscriber code. Every signature is in [`package_api.apex`](package_api.apex).
 
