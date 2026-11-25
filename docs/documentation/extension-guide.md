@@ -176,6 +176,10 @@ global class Opportunities extends inj.BaseDomain {
 
 Declare the class `global`, with a `global` no-argument constructor for the factory, and the hook overrides `public` (or `global`).
 
+`records()` and `getChangedRecords(...)` return a `List<SObject>`. Casting it to the object's list, as `items()` and `onAfterUpsert` do, works: Apex allows the cast although the list was made as `List<SObject>`.
+
+Name the class after its object in the plural, unless Salesforce already has a class of that name: `System.Cases` exists, so the domain class for Case needs another name (`CaseRecords`).
+
 ### Trigger hooks
 
 | Hook | Runs on | `oldMap` |

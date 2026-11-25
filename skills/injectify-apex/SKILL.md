@@ -118,10 +118,15 @@ it. Setup objects (`Group`, `User`) and share objects (`AccountShare`) are queri
 5. **Catch `Exception`** for framework errors. Only `inj.Application.FactoryException` and the
    utility classes' exceptions are global.
 6. **A variable never takes a class's name.** Apex names ignore case, so a local or parameter named
-   like a class hides it: after `Cases cases = ...`, `Cases.something()` no longer means the class,
-   and the compiler says "Static method cannot be referenced from a non static context" or
-   "Variable does not exist". Domain classes are plural nouns (`Accounts`, `Cases`), the very names a
-   list wants, so call the variable what it holds: `staleCases`, `rows`, `wonOpportunities`.
+   like a class hides it: after `Opportunities opportunities = ...`, `Opportunities.something()` no
+   longer means the class, and the compiler says "Static method cannot be referenced from a non
+   static context" or "Variable does not exist". Domain classes are plural nouns (`Accounts`,
+   `Opportunities`), the very names a list wants, so call the variable what it holds: `won`, `rows`,
+   `staleCases`.
+7. **A class never takes a built-in class's name.** `System.Cases` exists, so the domain class for
+   Case cannot be `Cases`: a class of yours by that name hides the built-in one, and Code Analyzer
+   reports it as a high-severity problem. Pick another plural (`CaseRecords`,
+   `SupportCases`) and check a new class name against the `System` namespace.
 
 ## Queries
 
@@ -188,6 +193,10 @@ trigger AccountTrigger on Account(before insert, before update, after insert, af
 Hooks: `onBeforeUpsert(oldMap)`, `onAfterUpsert(oldMap)`, `onBeforeDelete()`, `onAfterDelete()`,
 `onAfterUndelete()`. Insert and update share a hook. `getChangedRecords(oldMap, fields)`
 returns the records where one of the fields changed (every record on insert).
+
+`records()` and `getChangedRecords(...)` return a `List<SObject>`. Cast it to the object's list,
+`(List<Opportunity>) getChangedRecords(oldMap, fields)`: Apex allows the cast although the list was
+made as `List<SObject>`, so there is no need to copy the records into a list of their own.
 
 Switch triggers off with `App.s.tf().disable(...)` and back on with the matching `enable(...)`;
 the calls count, so they nest. To switch them off for some users, write a class implementing
@@ -276,7 +285,8 @@ the rules, run without `--config-file`.
 
 Then:
 
-- Is any variable or parameter named like a class (`cases`, `accounts`, `shares`)?
+- Is any variable or parameter named like a class (`accounts`, `opportunities`, `shares`)?
+- Is any new class named like a `System` class (`Cases`)?
 - Does every registry key use `.class`?
 - Is every query and domain class `global`, with `public` or `global` overrides?
 - Is anything in the package named without `inj.`, or named that is not in `package_api.apex`?
