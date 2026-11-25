@@ -2,11 +2,18 @@
  * The SELECT list of a query. Fields come from the source object, from objects reached through
  * lookups (Account.Owner.Name), and from the possible targets of polymorphic lookups, which are
  * written as TYPEOF clauses. The few fields every target of a polymorphic lookup has (the Name
- * object's: What.Type, Owner.Name) are written as plain paths. The source's Id is always selected.
+ * object's: What.Type, Owner.Name) are written as plain paths. The source's Id is always selected,
+ * except on an object whose SELECT may not name it (SELECTS_NO_ID).
  */
 public without sharing class QueryFields implements IQueryFields {
   private class GeneralException extends Exception {
   }
+
+  // Objects whose SELECT may not name Id, though the schema describes one as filterable, sortable
+  // and an id lookup: the platform refuses it ("Can select only RecordId, a Has*Access field, and
+  // MaxAccessLevel") and fills each row's Id itself. The describe cannot tell, so they are named.
+  @TestVisible
+  private static final Set<SObjectType> SELECTS_NO_ID = new Set<SObjectType>{ UserRecordAccess.SObjectType };
 
   private IModel source;
   private PathFields pathFields;
@@ -455,11 +462,15 @@ public without sharing class QueryFields implements IQueryFields {
       return soql;
     }
 
-    // The source's Id comes first and is not repeated. `leftOut` names fields of the source
-    // itself to skip; the same field reached through a lookup is another object's and stays.
+    // The source's Id comes first and is not repeated, and is left out where the object refuses it
+    // (SELECTS_NO_ID), even when it was asked for. `leftOut` names fields of the source itself to
+    // skip; the same field reached through a lookup is another object's and stays.
     private String render(Set<SObjectField> leftOut) {
       SObjectField idField = source.fieldMap().get('Id');
-      List<String> columns = new List<String>{ source.toSoql(idField) };
+      List<String> columns = new List<String>();
+      if (!SELECTS_NO_ID.contains(source.token())) {
+        columns.add(source.toSoql(idField));
+      }
       for (IReference via : selections.keySet()) {
         for (SObjectField field : selections.get(via).getFields()) {
           Boolean ownField = via == source;

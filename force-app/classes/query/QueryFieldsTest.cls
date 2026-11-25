@@ -932,4 +932,25 @@ private class QueryFieldsTest {
     Assert.areEqual(acme.Id, found.WhatId, 'the lookup field itself, added as an implicit field');
     Assert.areEqual(UserInfo.getUserId(), found.OwnerId);
   }
+
+  // UserRecordAccess describes an Id the platform will not select. The query leaves it out, even
+  // when it is asked for, and the platform still fills each row's Id.
+  @IsTest
+  static void anObjectThatRefusesIdIsQueriedWithoutIt() {
+    Account acme = new Account(Name = 'Access Acme');
+    insert acme;
+    IQuery access = Application.s.model(UserRecordAccess.SObjectType).query();
+    access.fields().clearFields();
+    access.fields().add(new Set<SObjectField>{ UserRecordAccess.Id, UserRecordAccess.RecordId, UserRecordAccess.MaxAccessLevel });
+    access.addCondition(Application.s.eq(UserRecordAccess.UserId, UserInfo.getUserId()));
+    access.addCondition(Application.s.eq(UserRecordAccess.RecordId, acme.Id));
+
+    Assert.isTrue(access.toSoql().startsWith('SELECT RecordId, MaxAccessLevel FROM UserRecordAccess WHERE'), access.toSoql());
+    UserRecordAccess found = (UserRecordAccess) access.run()[0];
+    Assert.areEqual(acme.Id, found.RecordId);
+    Assert.areEqual('All', found.MaxAccessLevel, 'the running user owns the record');
+    Assert.isNotNull(found.Id, 'the platform fills the Id it would not select');
+    Assert.isTrue(QueryFields.SELECTS_NO_ID.contains(UserRecordAccess.SObjectType));
+    Assert.isFalse(QueryFields.SELECTS_NO_ID.contains(Account.SObjectType), 'every other object selects its Id');
+  }
 }

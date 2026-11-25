@@ -699,6 +699,15 @@ Every query runs through the application's scheme (`IScheme`). In tests, build t
 
 ---
 
+### Objects with query rules of their own
+
+A few platform objects take only some queries, and their describe does not say so.
+
+- **`UserRecordAccess` refuses `Id` in the SELECT**, though it describes `Id` as filterable, sortable and an id lookup ("Can select only RecordId, a Has*Access field, and MaxAccessLevel"). From the version after 0.4.0, the query never writes `Id` for it, even when it is asked for, and the platform fills each row's `Id` anyway. On 0.4.0 and earlier the query fails: write this one inline, with a comment saying why. The object's own rules still apply: a filter on `UserId` and on `RecordId` (at most 200), and a `Has*Access = true` condition when only `RecordId` is selected.
+- **`ContentDocumentLink` needs a filter on `ContentDocumentId` or `LinkedEntityId`**, by `=` or `IN`. Without one, the platform answers "Implementation restriction: ContentDocumentLink requires a filter by a single Id on ContentDocumentId or LinkedEntityId...", and a filter on `Id` alone is refused too. The framework adds nothing here: the platform's message already says what is missing.
+
+The list of objects whose SELECT leaves `Id` out is `QueryFields.SELECTS_NO_ID`. Add an object there when the platform is found refusing its `Id`.
+
 ## 7. Aggregate queries
 
 Start from the model:

@@ -4,7 +4,9 @@ All notable changes to this project. Versions follow [semantic versioning](https
 
 ## Unreleased
 
-Nothing yet.
+### Fixed
+
+- **A query on `UserRecordAccess` runs.** The SELECT always began with the object's `Id`, which `UserRecordAccess` refuses, though its describe lists one. The query now leaves `Id` out for it, even when asked, and the platform still fills each row's `Id`. No API change; see "Objects with query rules of their own" in the [query guide](docs/documentation/query-guide.md).
 
 ## 0.4.0
 
