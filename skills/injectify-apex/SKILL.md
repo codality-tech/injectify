@@ -92,10 +92,12 @@ Inline SOQL and DML are right in three places only:
 Some platform objects take only some queries, and their describe does not say so (the query guide,
 "Objects with query rules of their own"):
 
-- **`UserRecordAccess`** refuses `Id` in the SELECT. On 0.4.0 the framework's query always writes
-  `Id`, so this query is written inline, as above; the version after 0.4.0 leaves `Id` out for it.
-  Either way it needs a filter on `UserId` and on `RecordId`, at most 200 record Ids per query (split
-  a longer list), and it answers nothing for an inactive user.
+- **`UserRecordAccess`** selects only `RecordId`, its `Has*Access` fields and `MaxAccessLevel`. On
+  0.4.0 the framework's query always writes `Id`, so this query is written inline, as above; the
+  version after 0.4.0 leaves the other fields out for it. Either way it needs a filter on `UserId` and
+  on `RecordId`, at most 200 record Ids per query (split a longer list), and it answers nothing for an
+  inactive user. Selecting only `RecordId` needs a `Has*Access = true` condition; selecting more
+  forbids one.
 - **`ContentDocumentLink`** needs a filter on `ContentDocumentId` or `LinkedEntityId` (`=` or `IN`); a
   filter on `Id` alone is refused.
 

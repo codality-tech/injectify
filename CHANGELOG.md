@@ -6,7 +6,7 @@ All notable changes to this project. Versions follow [semantic versioning](https
 
 ### Fixed
 
-- **A query on `UserRecordAccess` runs.** The SELECT always began with the object's `Id`, which `UserRecordAccess` refuses, though its describe lists one. The query now leaves `Id` out for it, even when asked, and the platform still fills each row's `Id`. No API change; see "Objects with query rules of their own" in the [query guide](docs/documentation/query-guide.md).
+- **A query on `UserRecordAccess` runs.** The SELECT always began with the object's `Id`, and the factory's default fields included `UserId`; `UserRecordAccess` refuses both, though its describe lists them. The query now selects only the fields the object allows (`RecordId`, the `Has*Access` fields, `MaxAccessLevel`), even when others are asked for, and `RecordId` when nothing else is chosen. The platform still fills each row's `Id`. No change to the global API; see "Objects with query rules of their own" in the [query guide](docs/documentation/query-guide.md).
 
 ## 0.4.0
 

@@ -3,17 +3,35 @@
  * lookups (Account.Owner.Name), and from the possible targets of polymorphic lookups, which are
  * written as TYPEOF clauses. The few fields every target of a polymorphic lookup has (the Name
  * object's: What.Type, Owner.Name) are written as plain paths. The source's Id is always selected,
- * except on an object whose SELECT may not name it (SELECTS_NO_ID).
+ * except on an object whose SELECT may name only some of its own fields (SELECTS_ONLY).
  */
 public without sharing class QueryFields implements IQueryFields {
   private class GeneralException extends Exception {
   }
 
-  // Objects whose SELECT may not name Id, though the schema describes one as filterable, sortable
-  // and an id lookup: the platform refuses it ("Can select only RecordId, a Has*Access field, and
-  // MaxAccessLevel") and fills each row's Id itself. The describe cannot tell, so they are named.
+  // Objects whose SELECT may name only some of their own fields, though the schema describes more:
+  // UserRecordAccess refuses Id and UserId ("Can select only RecordId, a Has*Access field, and
+  // MaxAccessLevel") and fills each row's Id itself. The describe cannot tell, so they are named,
+  // each with the fields its SELECT may hold. Other own fields are left out, even when asked for;
+  // the first is selected when nothing else is (a bare Id is refused: "RecordId field must be
+  // selected").
   @TestVisible
-  private static final Set<SObjectType> SELECTS_NO_ID = new Set<SObjectType>{ UserRecordAccess.SObjectType };
+  private static final Map<SObjectType, List<SObjectField>> SELECTS_ONLY = new Map<SObjectType, List<SObjectField>>{
+    UserRecordAccess.SObjectType => new List<SObjectField>{
+      UserRecordAccess.RecordId,
+      UserRecordAccess.HasReadAccess,
+      UserRecordAccess.HasEditAccess,
+      UserRecordAccess.HasDeleteAccess,
+      UserRecordAccess.HasTransferAccess,
+      UserRecordAccess.HasAllAccess,
+      UserRecordAccess.MaxAccessLevel
+    }
+  };
+
+  /** What a SELECT of this object holds when no field is chosen: Id, or the object's first selectable field. */
+  public static String fallbackColumn(SObjectType kind) {
+    return SELECTS_ONLY.containsKey(kind) ? SELECTS_ONLY.get(kind)[0].getDescribe().getName() : 'Id';
+  }
 
   private IModel source;
   private PathFields pathFields;
@@ -64,10 +82,10 @@ public without sharing class QueryFields implements IQueryFields {
         sections.add(section);
       }
     }
-    return sections.isEmpty() ? 'Id' : String.join(sections, ', ');
+    return sections.isEmpty() ? fallbackColumn(source.token()) : String.join(sections, ', ');
   }
 
-  /** The SELECT list without the given fields of the source object. Id always stays. */
+  /** The SELECT list without the given fields of the source object. Id stays, unless the object refuses it. */
   public String toSoqlWithout(Set<SObjectField> leftOut) {
     checkOneReading();
     List<String> sections = new List<String>();
@@ -462,19 +480,21 @@ public without sharing class QueryFields implements IQueryFields {
       return soql;
     }
 
-    // The source's Id comes first and is not repeated, and is left out where the object refuses it
-    // (SELECTS_NO_ID), even when it was asked for. `leftOut` names fields of the source itself to
-    // skip; the same field reached through a lookup is another object's and stays.
+    // The source's Id comes first and is not repeated. On an object in SELECTS_ONLY, Id and every
+    // other own field it does not list are left out, even when asked for. `leftOut` names fields of
+    // the source itself to skip; the same field reached through a lookup is another object's and stays.
     private String render(Set<SObjectField> leftOut) {
       SObjectField idField = source.fieldMap().get('Id');
+      Set<SObjectField> selectable = SELECTS_ONLY.containsKey(source.token()) ? new Set<SObjectField>(SELECTS_ONLY.get(source.token())) : null;
       List<String> columns = new List<String>();
-      if (!SELECTS_NO_ID.contains(source.token())) {
+      if (selectable == null) {
         columns.add(source.toSoql(idField));
       }
       for (IReference via : selections.keySet()) {
         for (SObjectField field : selections.get(via).getFields()) {
           Boolean ownField = via == source;
-          if (ownField && (field == idField || (leftOut != null && leftOut.contains(field)))) {
+          Boolean refused = selectable != null && !selectable.contains(field);
+          if (ownField && (field == idField || refused || (leftOut != null && leftOut.contains(field)))) {
             continue;
           }
           columns.add(via.toSoql(field));

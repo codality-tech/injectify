@@ -679,7 +679,7 @@ global virtual inherited sharing class Query implements IQuery {
           columns.add('(' + nested((Query) child) + ')');
         }
       }
-      return columns.isEmpty() ? 'Id' : String.join(columns, ', ');
+      return columns.isEmpty() ? QueryFields.fallbackColumn(target.source().token()) : String.join(columns, ', ');
     }
 
     private String fromName(Query target) {

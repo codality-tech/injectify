@@ -950,7 +950,46 @@ private class QueryFieldsTest {
     Assert.areEqual(acme.Id, found.RecordId);
     Assert.areEqual('All', found.MaxAccessLevel, 'the running user owns the record');
     Assert.isNotNull(found.Id, 'the platform fills the Id it would not select');
-    Assert.isTrue(QueryFields.SELECTS_NO_ID.contains(UserRecordAccess.SObjectType));
-    Assert.isFalse(QueryFields.SELECTS_NO_ID.contains(Account.SObjectType), 'every other object selects its Id');
+    Assert.isTrue(QueryFields.SELECTS_ONLY.containsKey(UserRecordAccess.SObjectType));
+    Assert.isFalse(QueryFields.SELECTS_ONLY.containsKey(Account.SObjectType), 'every other object selects its Id');
+  }
+
+  // The factory's default fields for UserRecordAccess include UserId, which the platform will not
+  // select either ("Can select only RecordId, a Has*Access field, and MaxAccessLevel").
+  @IsTest
+  static void theFactoryDefaultOfAnObjectThatRefusesFieldsRuns() {
+    Account acme = new Account(Name = 'Access Acme');
+    insert acme;
+    IQuery access = (IQuery) Application.s.qf().make(UserRecordAccess.SObjectType);
+    access.addCondition(Application.s.eq(UserRecordAccess.UserId, UserInfo.getUserId()));
+    access.addCondition(Application.s.eq(UserRecordAccess.RecordId, acme.Id));
+
+    List<String> selected = access.toSoql().substringBetween('SELECT ', ' FROM ').split(', ');
+    Assert.isFalse(selected.contains('UserId'), access.toSoql());
+    Assert.isFalse(selected.contains('Id'), access.toSoql());
+    Assert.isTrue(selected.contains('RecordId'), access.toSoql());
+    UserRecordAccess found = (UserRecordAccess) access.run()[0];
+    Assert.areEqual('All', found.MaxAccessLevel, 'the running user owns the record');
+    Assert.isTrue(found.HasEditAccess);
+  }
+
+  // A bare Id is refused too ("RecordId field must be selected"), so with nothing else chosen the
+  // SELECT holds the object's first selectable field. Selecting only RecordId, the platform asks for
+  // a Has*Access = true condition.
+  @IsTest
+  static void anObjectThatRefusesIdSelectsItsFirstFieldWhenNothingElseIsChosen() {
+    Account acme = new Account(Name = 'Access Acme');
+    insert acme;
+    IQuery access = Application.s.model(UserRecordAccess.SObjectType).query();
+    access.fields().clearFields();
+    access.fields().add(new Set<SObjectField>{ UserRecordAccess.Id, UserRecordAccess.UserId });
+    access.addCondition(Application.s.eq(UserRecordAccess.UserId, UserInfo.getUserId()));
+    access.addCondition(Application.s.eq(UserRecordAccess.RecordId, acme.Id));
+    access.addCondition(Application.s.eq(UserRecordAccess.HasEditAccess, true));
+
+    Assert.isTrue(access.toSoql().startsWith('SELECT RecordId FROM UserRecordAccess WHERE'), access.toSoql());
+    Assert.areEqual(acme.Id, ((UserRecordAccess) access.run()[0]).RecordId);
+    Assert.areEqual('RecordId', QueryFields.fallbackColumn(UserRecordAccess.SObjectType));
+    Assert.areEqual('Id', QueryFields.fallbackColumn(Account.SObjectType));
   }
 }
