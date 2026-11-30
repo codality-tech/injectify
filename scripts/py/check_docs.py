@@ -111,7 +111,7 @@ def has_member(top, entity, member, seen=None):
 
 
 INJ_RE = re.compile(r'\binj\.([A-Z]\w*)((?:\.\w+)*)(\s*\()?')
-APP_RE = re.compile(r'\b(?:App\.s|Unify\.s)\.(\w+)\s*\(')
+APP_RE = re.compile(r'\b(?:App\.s|Unify\.s|app)\.(\w+)\s*\(')
 LINK_RE = re.compile(r'\[[^\]]*\]\(([^)\s]+)\)')
 ALIAS_RE = re.compile(r'\b(Injectify|Unify)@(\d+\.\d+\.\d+-\d+)\b')
 VERSION_ID_RE = re.compile(r'\b04t[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?\b')
@@ -130,6 +130,8 @@ def check_inj(top, line):
         parts = [p for p in rest.split('.') if p]
         shown = f'inj.{first}'
         for index, part in enumerate(parts):
+            if part.lower() == 'class':
+                break  # the type itself (inj.IQuery.class): class is a reserved word, never a member
             last = index == len(parts) - 1
             inner = entity.nested.get(part.lower())
             if inner is not None and not (last and call):
